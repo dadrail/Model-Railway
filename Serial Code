@@ -1,0 +1,43 @@
+const byte serial_q_size=20;
+struct Serial_que{char action; byte ref;byte value;};// Create a struct for storing incomming messages
+Serial_que s_que_0[serial_q_size];
+
+
+void SerialRead(){ // Processess incomming codes from the serial 0 port
+enum Serial_expecting {code,ref,value};// what section are we expecting to arrive?
+static Serial_expecting expecting = code;// Defines the enum start point
+const unsigned int MAX_MESSAGE_LENGTH = 5; // messages can be a max of 11 (10 +0 )
+static char message[MAX_MESSAGE_LENGTH];// This is where the messages get saved to as it arrives
+static unsigned int message_pos = 0;// This is the next section to save the message
+static byte write_index=0;// Where are we writing to? (static so keeps its value when we leave)
+const byte que_size =20;// Total size of the que ???? Dont need this????
+int size_check; // checks to make sure a number is not larger than 255 before saving it as a byte.
+
+while (Serial.available() > 0)//run while there is data in the serial buffer CHECK AGAINST FULL SERIAL QUE?
+{char inByte=Serial.read();//set the inbyte to the first charicter
+if(inByte=='z'){Serial_error_reset();expecting=code;message_pos=0;break;}// if for any reason the serial code has gone wrong, sending a Z will reset it.
+if(inByte=='/'&& expecting!=value){Serial_order_error();};// If the terminator has been sent when not expected create an error
+if(inByte=='.'&& expecting!=ref){Serial_order_error();};// If the . divider has been sent when not expected create an error
+
+switch(expecting){
+
+case code: //gets the Letter for the action code
+if(inByte >= 'a' && inByte <= 'z'){s_que_0[write_index].action=inByte;expecting=ref;message_pos=0;break;}//if we are expecting a char and it is a char save it restart the loop.
+else{Serial_order_error();expecting=code;message_pos=0;break;}// We were expecting a charicter and did not find one, run the error code and restart.
+break;
+
+case ref:// gets the reference number
+if(inByte=='.' && message_pos>=1){message[message_pos]='\0';message_pos=0;size_check=atoi(message);if(size_check>255){Serial_order_error();expecting=code;message_pos=0;break;}s_que_0[write_index].ref=size_check;
+expecting=value;message_pos=0;break;}// Reference section complete. 
+if(inByte>='1' && inByte<= '9'){message[message_pos]=inByte;message_pos++;}//Save value if all is correct.
+else{Serial_order_error();expecting=code;message_pos=0;}
+if(message_pos==MAX_MESSAGE_LENGTH-1){Serial_over_error();expecting=code;message_pos=0;break;}
+break;
+
+case value:// gets the value number
+if(inByte=='/' && message_pos>=1){message[message_pos]='\0';expecting=code;message_pos=0;size_check=atoi(message);if(size_check>255){Serial_order_error();expecting=code;message_pos=0;break;}s_que_0[write_index].value=size_check;
+expecting=code;message_pos=0;write_index++;Serial.println("Saved");break;}// value section complete. 
+if(inByte>='1' && inByte<= '9'){message[message_pos]=inByte;message_pos++;}//Save value if all is correct.
+else{Serial_order_error();expecting=code;message_pos=0;}
+if(message_pos==MAX_MESSAGE_LENGTH-1){Serial_over_error();expecting=code;message_pos=0;break;}
+break;}}}
